@@ -45,7 +45,7 @@ curl "http://localhost:3000/api/hotels?city=delhi"
 |---|---|
 | API | http://localhost:3000 |
 | Temporal UI (workflow history) | http://localhost:8080 |
-| Temporal gRPC | localhost:7233 |
+| Temporal gRPC | localhost:7233 (bound to 127.0.0.1) |
 | Redis | localhost:6379 |
 
 If a host port is already in use, override it:
@@ -83,6 +83,63 @@ For a production-style run use `npm run build`, then `npm run start:api` and `np
 | `SUPPLIER_BASE_URL` | `http://localhost:3000` | Where the worker and health check reach the mock suppliers |
 | `SUPPLIER_TIMEOUT_MS` | `3000` | Timeout for each supplier HTTP call |
 | `CACHE_TTL_SECONDS` | `600` | TTL for the Redis keys |
+
+## Deploy to a free cloud VM (Oracle Cloud Always Free)
+
+The whole stack (API, worker, Temporal, Postgres, Redis) runs on a single VM using the same `docker compose` setup. Oracle Cloud's **Always Free** ARM VM (up to 4 CPUs and 24 GB RAM) runs it with no time limit. Any Ubuntu VM with at least 2 GB RAM works the same way.
+
+**1. Create the VM**
+1. Sign up at https://www.oracle.com/cloud/free/. A card is needed for verification only; Always Free resources are not charged.
+2. Go to **Compute → Instances → Create instance**.
+   - Image: **Canonical Ubuntu 22.04**
+   - Shape: **Ampere, VM.Standard.A1.Flex**, with 2 OCPU and 12 GB RAM (inside the free limits)
+   - Networking: keep the defaults, and make sure **Assign a public IPv4 address** is checked
+   - SSH keys: download the generated private key
+3. Click **Create** and copy the instance's **Public IP**.
+
+**2. Open port 3000 in Oracle's cloud firewall**
+
+Go to **Instance → Subnet → Default Security List → Add Ingress Rule** and set:
+- Source CIDR: `0.0.0.0/0`
+- IP protocol: TCP
+- Destination port: `3000`
+
+**3. Deploy**
+```bash
+chmod 400 ~/Downloads/ssh-key-*.key
+ssh -i ~/Downloads/ssh-key-*.key ubuntu@<PUBLIC_IP>
+
+# on the VM:
+curl -fsSL https://raw.githubusercontent.com/triptiskillz/hotel-offer-orchestrator/main/deploy/setup.sh | bash
+```
+[`deploy/setup.sh`](deploy/setup.sh) does the following:
+- installs Docker
+- adds swap
+- opens port 3000 in the VM's own firewall (Oracle images block it by default)
+- clones the repo
+- runs `docker compose up -d --build`
+- waits until `/health` responds, then prints the public URLs
+
+Re-run the same command to deploy new commits.
+
+**4. Test**
+```bash
+curl "http://<PUBLIC_IP>:3000/api/hotels?city=delhi"
+curl "http://<PUBLIC_IP>:3000/health"
+```
+In Postman, set the collection variable `baseUrl` to `http://<PUBLIC_IP>:3000`.
+
+Only the API port is public. Redis, Temporal and the Temporal UI are bound to `127.0.0.1` on the VM. To view the Temporal UI, use an SSH tunnel:
+```bash
+ssh -i <key> -L 8080:localhost:8080 ubuntu@<PUBLIC_IP>   # then open http://localhost:8080
+```
+
+**Useful commands on the VM** (run them in `~/hotel-offer-orchestrator`):
+```bash
+docker compose ps                    # status
+docker compose logs -f api worker    # logs
+docker compose down                  # stop
+```
 
 ## API
 
