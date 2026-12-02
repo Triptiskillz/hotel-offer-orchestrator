@@ -5,8 +5,11 @@
   "main": "dist/server.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "prestart": "npm run build",
+    "start": "concurrently -k -n api,worker -c blue,magenta \"npm:start:api\" \"npm:start:worker\"",
     "start:api": "node dist/server.js",
     "start:worker": "node dist/temporal/worker.js",
+    "dev": "concurrently -k -n api,worker -c blue,magenta \"npm:dev:api\" \"npm:dev:worker\"",
     "dev:api": "tsx watch src/server.ts",
     "dev:worker": "tsx watch src/temporal/worker.ts",
     "test": "tsx --test test/*.test.ts"
@@ -26,6 +29,7 @@
   "devDependencies": {
     "@types/express": "^4.17.21",
     "@types/node": "^20.17.10",
+    "concurrently": "^9.1.2",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }
